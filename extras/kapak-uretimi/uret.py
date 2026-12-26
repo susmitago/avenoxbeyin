@@ -867,17 +867,23 @@ def api_url_dogrula(base):
     die('API adresi https olmalı (http yalnız bu makinedeki yerel test sunucusu için: localhost, 127.0.0.1 ya da [::1])')
 
 
+def _baslik_degeri(text):
+    """Content-Disposition içindeki tırnaklı değer: satırı bölen ya da tırnağı kapatan karakter kalmaz."""
+    return re.sub(r'["\\\x00-\x1f\x7f]', '_', str(text))
+
+
 def multipart(fields, files):
     boundary = uuid.uuid4().hex
     parts = []
     for name, value in fields:
+        name = _baslik_degeri(name)
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
                      + str(value).encode('utf-8') + b'\r\n')
     for name, path in files:
         data = Path(path).read_bytes()
         # Tür içerikten: .jfif, uzantısız ya da yanlış uzantılı görsel yanlış türle gidince API reddeder.
         kind = gorsel_turu(data) or 'application/octet-stream'
-        filename = Path(path).name.replace('"', '_')
+        name, filename = _baslik_degeri(name), _baslik_degeri(Path(path).name)
         head = (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
                 f'Content-Type: {kind}\r\n\r\n')
         parts.append(head.encode('utf-8') + data + b'\r\n')

@@ -691,6 +691,21 @@ class ApiPathTest(Base):
             self.assertIn('name="image[]"; filename="ref.png"', post["body"])
             self.assertIn("gpt-image-2.6-flare", post["body"])
 
+    def test_a_name_cannot_add_a_multipart_header(self):
+        bad = 'ref\r\nX-Injected: yes\r\n\r\n"\\a\x00\x1f\x7f.png'
+        clean = "ref__X-Injected: yes______a___.png"
+        source = self.tmp / "ref.png"
+        source.write_bytes(png_bytes(8, 8))
+        # Windows does not allow such a file name, so only the name is made up.
+        with mock.patch.object(uret.Path, "name", new_callable=mock.PropertyMock, return_value=bad):
+            body, _ = uret.multipart([(bad, "a\r\nb")], [(bad, source)])
+        self.assertNotIn(b"\r\nX-Injected", body)
+        self.assertEqual(body.count(b"\r\n\r\n"), 2)
+        self.assertIn(f'name="{clean}"\r\n\r\na\r\nb\r\n'.encode(), body)
+        self.assertIn(f'name="{clean}"; filename="{clean}"\r\nContent-Type: image/png'.encode(), body)
+        body, _ = uret.multipart([], [("image[]", source)])
+        self.assertIn(b'name="image[]"; filename="ref.png"', body)
+
     def test_invalid_key_stops_the_batch_and_is_never_echoed(self):
         masked = "Incorrect API key provided: s" + "k-proj-abc1234567890xyz. You can find your key..."
         with FakeApi() as api:
